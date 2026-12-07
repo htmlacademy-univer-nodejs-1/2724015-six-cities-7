@@ -13,7 +13,7 @@ export class RestConfig implements Config {
   constructor() {
     const result = dotenv.config();
 
-    if (result.error) {
+    if (result.error && (result.error as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw new Error('Не удалось прочитать .env-файл');
     }
 

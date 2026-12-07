@@ -1,3 +1,5 @@
+import { Amenity, City, HousingType } from '../../shared/modules/offer/offer.entity.js';
+import { UserType } from '../../shared/modules/user/user.entity.js';
 import { createReadStream } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -5,8 +7,8 @@ import { inject, injectable } from 'inversify';
 import { Component } from '../../shared/container/component.js';
 import { Database } from '../../shared/libs/database/database.interface.js';
 import { Logger } from '../../shared/libs/logger/logger.interface.js';
-import { UserService } from '../../rest/modules/user/user-service.interface.js';
-import { OfferService } from '../../rest/modules/offer/offer-service.interface.js';
+import { UserService } from '../../shared/modules/user/user.service.js';
+import { OfferService } from '../../shared/modules/offer/offer.service.js';
 import { TSV_HEADER } from '../../shared/generators/offer-generator.js';
 import { Command } from '../interfaces/command.interface.js';
 
@@ -76,29 +78,30 @@ export class ImportCommand implements Command {
 
         if (!user) {
           user = await this.userService.create({
-            name: offer.author,
+            name: offer.author.slice(0, 15),
             email,
-            avatar: '',
-            password: randomBytes(24).toString('hex'),
-            type: 'regular',
+            password: randomBytes(6).toString('hex'),
+            type: UserType.Regular,
           });
         }
 
+        if (!user) {
+          throw new Error('Не удалось создать автора предложения');
+        }
         await this.offerService.create({
           title: offer.title,
           description: offer.description,
           date: new Date(offer.date),
-          city: offer.city,
+          city: offer.city as City,
           previewImage: offer.previewImage,
           images: offer.images.split(','),
           isPremium: offer.isPremium === 'true',
-          rating: Number(offer.rating),
-          type: offer.type,
+          type: offer.type as HousingType,
           rooms: Number(offer.rooms),
           guests: Number(offer.guests),
           price: Number(offer.price),
-          amenities: offer.amenities.split(','),
-          author: user._id,
+          amenities: offer.amenities.split(',') as Amenity[],
+          author: user.id,
           latitude: Number(offer.latitude),
           longitude: Number(offer.longitude),
         });

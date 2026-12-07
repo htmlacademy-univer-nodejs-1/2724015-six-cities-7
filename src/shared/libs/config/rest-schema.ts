@@ -2,6 +2,11 @@ import { Schema } from 'convict';
 import { RestSchema } from './rest-schema.type.js';
 
 export const restSchema: Schema<RestSchema> = {
+  UPLOAD_DIRECTORY: {
+    format: String,
+    default: 'uploads',
+    env: 'UPLOAD_DIRECTORY',
+  },
   PORT: {
     format: 'server-port',
     default: null,

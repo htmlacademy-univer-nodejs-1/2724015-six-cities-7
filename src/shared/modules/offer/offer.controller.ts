@@ -12,6 +12,7 @@ import { CommentService } from '../comment/comment.service.js';
 import { CommentRdo } from '../comment/rdo/comment.rdo.js';
 import { CreateOfferDto } from './create-offer.dto.js';
 import { UpdateOfferDto } from './update-offer.dto.js';
+import { validateOffer } from './offer.validation.js';
 import { City } from './offer.entity.js';
 import { OfferService } from './offer.service.js';
 import { OfferRdo, OfferSummaryRdo } from './rdo/offer.rdo.js';
@@ -43,7 +44,7 @@ export class OfferController extends Controller {
   private async createComment(request: Request, response: Response): Promise<void> {
     const { text, rating } = request.body ?? {};
     if (typeof text !== 'string' || text.length < 5 || text.length > 1024
-      || typeof rating !== 'number' || !Number.isFinite(rating) || rating < 1 || rating > 5) {
+      || typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5) {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Comment must contain text (5–1024 characters) and rating (1–5)');
     }
     const comment = await this.comments.create({
@@ -53,7 +54,11 @@ export class OfferController extends Controller {
   }
 
   private async index(request: Request, response: Response): Promise<void> {
-    const count = request.query.count === undefined ? undefined : Number(request.query.count);
+    const rawCount = request.query.count;
+    if (rawCount !== undefined && (typeof rawCount !== 'string' || !/^[1-9]\d*$/.test(rawCount))) {
+      throw new HttpError(StatusCodes.BAD_REQUEST, 'Count must be a positive integer');
+    }
+    const count = rawCount === undefined ? undefined : Number(rawCount);
     this.ok(response, toResponseList(OfferSummaryRdo, await this.offers.find(count, response.locals.userId)));
   }
 
@@ -75,6 +80,7 @@ export class OfferController extends Controller {
   }
 
   private async create(request: Request<Record<string, string>, unknown, CreateOfferDto>, response: Response): Promise<void> {
+    validateOffer(request.body);
     const dto = plainToInstance(CreateOfferDto, request.body);
     dto.author = getUserId(response);
     this.created(response, toResponse(OfferRdo, await this.offers.create(dto)));

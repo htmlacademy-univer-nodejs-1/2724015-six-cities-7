@@ -1,3 +1,4 @@
+import { number, text, validate } from '../../libs/validation/validate.js';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../libs/rest/http-error.js';
 import { injectable } from 'inversify';
@@ -9,6 +10,7 @@ import { CreateCommentDto } from './create-comment.dto.js';
 @injectable()
 export class CommentService {
   public async create(dto: CreateCommentDto) {
+    validate(dto, { text: text(5, 1024), rating: number(1, 5, true) });
     if (!await OfferModel.exists({ _id: dto.offer })) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
     }

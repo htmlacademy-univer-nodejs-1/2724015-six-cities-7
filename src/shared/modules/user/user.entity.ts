@@ -13,7 +13,7 @@ export interface UserEntity {
 const userSchema = new Schema<UserEntity>({
   name: String,
   email: { type: String, unique: true },
-  avatar: { type: String, default: 'default-avatar.png' },
+  avatar: { type: String, default: '/static/default-avatar.png' },
   passwordHash: { type: String, select: false },
   type: String,
 }, { toJSON: { transform: (_document, result) => {

@@ -1,3 +1,4 @@
+import cors from 'cors';
 import express, { Express } from 'express';
 import { Server } from 'node:http';
 import { StatusCodes } from 'http-status-codes';
@@ -32,11 +33,14 @@ export class Application {
 
   private registerMiddleware(): void {
     this.app.disable('x-powered-by');
+    this.app.use(cors());
     this.app.use(express.json());
     this.app.use(authenticate(this.auth));
   }
 
   private registerControllers(): void {
+    this.app.use('/uploads', express.static(this.config.get('UPLOAD_DIRECTORY'), { dotfiles: 'deny' }));
+    this.app.use('/static', express.static('public'));
     this.app.use('/users', this.users.router);
     this.app.use('/offers', this.offers.router);
     this.app.use('/auth', this.authController.router);

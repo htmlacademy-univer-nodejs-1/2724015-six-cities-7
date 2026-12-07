@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose from 'mongoose';
+import { createCliContainer } from '../dist/shared/container/cli-container.js';
+import { Component } from '../dist/shared/container/component.js';
 import { UserService } from '../dist/shared/modules/user/user.service.js';
 import { OfferService } from '../dist/shared/modules/offer/offer.service.js';
 import { CommentService } from '../dist/shared/modules/comment/comment.service.js';
@@ -15,12 +17,15 @@ test('MongoDB services implement rental scenarios', { skip: !process.env.TEST_DB
   try {
     await Promise.all([UserModel.init(), OfferModel.init(), FavoriteModel.init(), CommentModel.init()]);
     const users = new UserService();
+    const cliUsers = createCliContainer().get(Component.UserService);
+    const importedUser = await cliUsers.create({ name: 'Imported', email: 'imported@example.com', password: 'secret789', type: 'regular' });
+    assert.equal((await users.verifyCredentials('imported@example.com', 'secret789')).id, importedUser.id);
     const offers = new OfferService();
     const comments = new CommentService();
     const owner = await users.create({ name: 'Owner', email: 'owner@example.com', password: 'secret123', type: 'pro' });
     const guest = await users.create({ name: 'Guest', email: 'guest@example.com', password: 'secret456', type: 'regular' });
     assert.equal(owner.passwordHash, undefined);
-    assert.equal(owner.avatar, 'default-avatar.png');
+    assert.equal(owner.avatar, '/static/default-avatar.png');
     const stored = await UserModel.findById(owner.id).select('+passwordHash');
     assert.notEqual(stored.passwordHash, 'secret123');
     assert.equal((await users.verifyCredentials('owner@example.com', 'secret123')).id, owner.id);
