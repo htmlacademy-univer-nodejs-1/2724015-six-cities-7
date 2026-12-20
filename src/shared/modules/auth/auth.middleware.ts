@@ -48,3 +48,10 @@ export function getUserId(response: Response): string {
   }
   return userId;
 }
+
+export const setAuthor: RequestHandler = (request, response, next) => {
+  if (request.body && typeof request.body === 'object' && !Array.isArray(request.body)) {
+    request.body.author = getUserId(response);
+  }
+  next();
+};

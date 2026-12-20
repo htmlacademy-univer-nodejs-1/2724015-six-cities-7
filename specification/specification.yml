@@ -4,10 +4,8 @@ info:
   version: 1.0.0
   description: >-
     API для поиска предложений аренды, регистрации пользователей,
-    работы с избранным и комментариями. На этапе module7-task1 операции
-    доступны анонимным клиентам: author передаётся в теле создания,
-    userId — в query для избранного. Проверка состояния пользователя
-    использует JWT в заголовке Authorization: Bearer <token>.
+    работы с избранным и комментариями. Для защищённых операций
+    передавайте JWT в заголовке Authorization в формате Bearer <token>.
     Пароли и их хеши не возвращаются в ответах API.
     Спецификация описывает планируемый контракт HTTP API.
 servers:
@@ -152,12 +150,12 @@ paths:
       description: >-
         Предложения отсортированы по дате публикации от новых к старым.
         По умолчанию возвращается не более 60 предложений.
-        Параметр userId необязателен и позволяет получить признак избранного пользователя.
+        Токен необязателен, но позволяет получить признак избранного текущего пользователя.
       security:
         - {}
         - bearerAuth: []
       parameters:
-        - name: limit
+        - name: count
           in: query
           description: Максимальное количество предложений в ответе
           schema:
@@ -175,14 +173,17 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Offers]
       operationId: createOffer
       summary: Создать предложение
       description: >-
-        Автор передаётся в поле author. Рейтинг и количество комментариев равны нулю.
+        Автор определяется по токену. Рейтинг и количество комментариев равны нулю.
         Идентификатор и служебные даты устанавливаются сервером.
-      security: []
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -198,6 +199,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers/premium:
     get:
       tags: [Offers]
@@ -224,6 +227,8 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers/{offerId}:
     parameters:
       - $ref: '#/components/parameters/OfferId'
@@ -244,6 +249,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
@@ -254,7 +261,8 @@ paths:
         Доступно только автору. Изменяются только переданные поля.
         Автор, рейтинг, количество комментариев и служебные даты
         не принимаются в теле запроса.
-      security: []
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -270,6 +278,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -281,12 +291,15 @@ paths:
       description: >-
         Доступно только автору. Вместе с предложением удаляются его комментарии
         и ссылки на него в избранном пользователей.
-      security: []
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Предложение удалено. Тело ответа отсутствует
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -318,10 +331,11 @@ paths:
       operationId: createComment
       summary: Добавить комментарий к предложению
       description: >-
-        Автор передаётся в поле author, предложение определяется по offerId.
+        Автор определяется по токену, предложение — по offerId.
         Дата устанавливается сервером. После добавления пересчитываются рейтинг
         предложения по всем его комментариям и количество комментариев.
-      security: []
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -337,21 +351,18 @@ paths:
                 $ref: '#/components/schemas/Comment'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
   /offers/favorites:
-    parameters:
-      - name: userId
-        in: query
-        required: true
-        schema:
-          $ref: '#/components/schemas/Id'
     get:
       tags: [Favorites]
       operationId: getFavorites
       summary: Получить избранные предложения
       description: Возвращает избранные предложения текущего пользователя от новых к старым
-      security: []
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Список избранного. Если избранного нет, возвращается пустой массив
@@ -361,14 +372,11 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/OfferSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers/{offerId}/favorite:
     parameters:
       - $ref: '#/components/parameters/OfferId'
-      - name: userId
-        in: query
-        required: true
-        schema:
-          $ref: '#/components/schemas/Id'
     post:
       tags: [Favorites]
       operationId: addFavorite
@@ -376,7 +384,8 @@ paths:
       description: >-
         Добавляет предложение в избранное текущего пользователя.
         Повторное добавление не создаёт дубликат. В ответе isFavorite равен true.
-      security: []
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Предложение добавлено в избранное
@@ -386,6 +395,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -395,7 +406,8 @@ paths:
       description: >-
         Удаляет предложение из избранного текущего пользователя.
         Повторное удаление возвращает тот же результат. В ответе isFavorite равен false.
-      security: []
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Предложение удалено из избранного
@@ -405,6 +417,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 components:
@@ -588,7 +602,6 @@ components:
       type: object
       additionalProperties: false
       required:
-        - author
         - title
         - description
         - date
@@ -604,8 +617,6 @@ components:
         - latitude
         - longitude
       properties:
-        author:
-          $ref: '#/components/schemas/Id'
         title:
           type: string
           minLength: 10
@@ -874,12 +885,9 @@ components:
       type: object
       additionalProperties: false
       required:
-        - author
         - text
         - rating
       properties:
-        author:
-          $ref: '#/components/schemas/Id'
         text:
           type: string
           minLength: 5

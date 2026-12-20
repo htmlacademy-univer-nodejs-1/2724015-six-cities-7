@@ -6,6 +6,7 @@ import { Controller } from '../../libs/rest/controller.js';
 import { HttpMethod } from '../../libs/rest/route.interface.js';
 import { toResponse } from '../../libs/rest/response.js';
 import { ValidateDataMiddleware } from '../../libs/rest/validate-data.middleware.js';
+import { requireAnonymous } from '../auth/auth.middleware.js';
 import { CreateUserDto } from './create-user.dto.js';
 import { UserService } from './user.service.js';
 import { UserRdo } from './rdo/user.rdo.js';
@@ -24,9 +25,9 @@ export class UserController extends Controller {
     super();
     this.addRoute({ path: '/:userId/avatar', method: HttpMethod.Post, handler: this.uploadAvatar,
       middleware: [new ValidateObjectIdMiddleware('userId'),
-        new UploadFileMiddleware(config.get('UPLOAD_DIRECTORY'), 'avatar'),
-        new DocumentExistsMiddleware(users, 'userId', 'params', 'User')] });
-    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [new ValidateDataMiddleware(CreateUserDto)] });
+        new DocumentExistsMiddleware(users, 'userId', 'params', 'User'),
+        new UploadFileMiddleware(config.get('UPLOAD_DIRECTORY'), 'avatar')] });
+    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [requireAnonymous, new ValidateDataMiddleware(CreateUserDto)] });
   }
 
   private async uploadAvatar(request: Request, response: Response): Promise<void> {
