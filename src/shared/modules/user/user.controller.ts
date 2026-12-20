@@ -13,6 +13,7 @@ import { Controller } from '../../libs/rest/controller.js';
 import { HttpMethod } from '../../libs/rest/route.interface.js';
 import { toResponse } from '../../libs/rest/response.js';
 import { getUserId, requireAnonymous, requireAuth } from '../auth/auth.middleware.js';
+import { ValidateDataMiddleware } from '../../libs/rest/validate-data.middleware.js';
 import { CreateUserDto } from './create-user.dto.js';
 import { UserService } from './user.service.js';
 import { UserRdo } from './rdo/user.rdo.js';
@@ -27,7 +28,7 @@ export class UserController extends Controller {
     this.addRoute({ path: '/avatar', method: HttpMethod.Post, handler: this.uploadAvatar, middleware: [
       requireAuth, multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } }).single('avatar'),
     ] });
-    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [requireAnonymous] });
+    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [requireAnonymous, new ValidateDataMiddleware(CreateUserDto)] });
   }
 
   private async uploadAvatar(request: Request, response: Response): Promise<void> {

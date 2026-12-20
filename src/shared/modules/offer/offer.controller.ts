@@ -7,9 +7,11 @@ import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import { HttpMethod } from '../../libs/rest/route.interface.js';
 import { toResponse, toResponseList } from '../../libs/rest/response.js';
-import { getUserId, requireAuth } from '../auth/auth.middleware.js';
-import { CommentService } from '../comment/comment.service.js';
-import { CommentRdo } from '../comment/rdo/comment.rdo.js';
+import { getUserId, requireAuth, setAuthor } from '../auth/auth.middleware.js';
+import { ValidateDataMiddleware } from '../../libs/rest/validate-data.middleware.js';
+import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
+import { DocumentExistsMiddleware } from '../../libs/rest/document-exists.middleware.js';
+import { OfferQueryDto, PremiumQueryDto } from './offer-query.dto.js';
 import { CreateOfferDto } from './create-offer.dto.js';
 import { UpdateOfferDto } from './update-offer.dto.js';
 import { validateOffer } from './offer.validation.js';
@@ -21,44 +23,23 @@ import { OfferRdo, OfferSummaryRdo } from './rdo/offer.rdo.js';
 export class OfferController extends Controller {
   constructor(
     @inject(Component.OfferService) private readonly offers: OfferService,
-    @inject(Component.CommentService) private readonly comments: CommentService,
   ) {
     super();
-    this.addRoute({ path: '/', method: HttpMethod.Get, handler: this.index });
-    this.addRoute({ path: '/premium', method: HttpMethod.Get, handler: this.premium });
+    const id = new ValidateObjectIdMiddleware('id');
+    const offerExists = new DocumentExistsMiddleware(offers, 'id', 'params', 'Offer');
+    this.addRoute({ path: '/', method: HttpMethod.Get, handler: this.index, middleware: [new ValidateDataMiddleware(OfferQueryDto, 'query')] });
+    this.addRoute({ path: '/premium', method: HttpMethod.Get, handler: this.premium, middleware: [new ValidateDataMiddleware(PremiumQueryDto, 'query')] });
     this.addRoute({ path: '/favorites', method: HttpMethod.Get, handler: this.favorites, middleware: [requireAuth] });
-    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [requireAuth] });
-    this.addRoute({ path: '/:id/comments', method: HttpMethod.Get, handler: this.listComments });
-    this.addRoute({ path: '/:id/comments', method: HttpMethod.Post, handler: this.createComment, middleware: [requireAuth] });
-    this.addRoute({ path: '/:id', method: HttpMethod.Get, handler: this.show });
-    this.addRoute({ path: '/:id', method: HttpMethod.Patch, handler: this.update, middleware: [requireAuth] });
-    this.addRoute({ path: '/:id', method: HttpMethod.Delete, handler: this.delete, middleware: [requireAuth] });
-    this.addRoute({ path: '/:id/favorite', method: HttpMethod.Post, handler: this.addFavorite, middleware: [requireAuth] });
-    this.addRoute({ path: '/:id/favorite', method: HttpMethod.Delete, handler: this.removeFavorite, middleware: [requireAuth] });
-  }
-
-  private async listComments(request: Request, response: Response): Promise<void> {
-    this.ok(response, toResponseList(CommentRdo, await this.comments.findByOfferId(request.params.id)));
-  }
-
-  private async createComment(request: Request, response: Response): Promise<void> {
-    const { text, rating } = request.body ?? {};
-    if (typeof text !== 'string' || text.length < 5 || text.length > 1024
-      || typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5) {
-      throw new HttpError(StatusCodes.BAD_REQUEST, 'Comment must contain text (5–1024 characters) and rating (1–5)');
-    }
-    const comment = await this.comments.create({
-      text, rating, offer: request.params.id, author: getUserId(response),
-    });
-    this.created(response, toResponse(CommentRdo, comment));
+    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [requireAuth, setAuthor, new ValidateDataMiddleware(CreateOfferDto)] });
+    this.addRoute({ path: '/:id', method: HttpMethod.Get, handler: this.show, middleware: [id, offerExists] });
+    this.addRoute({ path: '/:id', method: HttpMethod.Patch, handler: this.update, middleware: [requireAuth, id, new ValidateDataMiddleware(UpdateOfferDto), offerExists] });
+    this.addRoute({ path: '/:id', method: HttpMethod.Delete, handler: this.delete, middleware: [requireAuth, id, offerExists] });
+    this.addRoute({ path: '/:id/favorite', method: HttpMethod.Post, handler: this.addFavorite, middleware: [requireAuth, id, offerExists] });
+    this.addRoute({ path: '/:id/favorite', method: HttpMethod.Delete, handler: this.removeFavorite, middleware: [requireAuth, id, offerExists] });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
-    const rawCount = request.query.count;
-    if (rawCount !== undefined && (typeof rawCount !== 'string' || !/^[1-9]\d*$/.test(rawCount))) {
-      throw new HttpError(StatusCodes.BAD_REQUEST, 'Count must be a positive integer');
-    }
-    const count = rawCount === undefined ? undefined : Number(rawCount);
+    const count = request.query.count === undefined ? undefined : Number(request.query.count);
     this.ok(response, toResponseList(OfferSummaryRdo, await this.offers.find(count, response.locals.userId)));
   }
 

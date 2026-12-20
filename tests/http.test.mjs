@@ -1,8 +1,8 @@
-import 'reflect-metadata';
-import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose from 'mongoose';
@@ -25,8 +25,8 @@ class FailingController extends Controller {
 test('Express handles resource routes and synchronous/asynchronous failures', { skip: !process.env.TEST_DB_URI }, async () => {
   const uri = new URL(process.env.TEST_DB_URI);
   uri.pathname = `/six_cities_http_test_${randomUUID()}`;
-  const uploads = await mkdtemp(join(tmpdir(), 'six-cities-uploads-'));
-  const config = { UPLOAD_DIRECTORY: uploads, PORT: 0, DB_URI: uri.toString(), SALT: 'integration-test-secret', JWT_SECRET: 'integration-test-jwt-secret-at-least-32' };
+  const uploadDirectory = await mkdtemp(join(tmpdir(), 'six-cities-http-'));
+  const config = { UPLOAD_DIRECTORY: uploadDirectory, PORT: 0, DB_URI: uri.toString(), SALT: 'integration-test-secret', JWT_SECRET: 'integration-test-jwt-secret-at-least-32' };
   const logs = [];
   const container = createRestContainer();
   container.rebind(Component.Config).toConstantValue({ get: (key) => config[key] });
@@ -74,6 +74,9 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     ]) {
       assert.equal((await request(path, method)).status, 401, `${method} ${path}`);
     }
+    for (const invalid of [null, [], {}, { name: 'A' }]) {
+      assert.equal((await request('/users', 'POST', invalid)).status, 400);
+    }
     const ownerData = { name: 'Owner', email: 'owner@example.com', password: 'secret123', type: 'pro' };
     const owner = await request('/users', 'POST', ownerData);
     assert.equal(owner.status, 201);
@@ -82,8 +85,8 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal(owner.body.passwordHash, undefined);
     assert.equal(owner.body.password, undefined);
     assert.equal((await request('/users', 'POST', ownerData)).status, 409);
-    assert.equal((await request('/auth/login', 'POST', { email: ownerData.email, password: 'wrong' })).status, 401);
-    const login = await request('/auth/login', 'POST', ownerData);
+    assert.equal((await request('/auth/login', 'POST', { email: ownerData.email, password: 'wrong123' })).status, 401);
+    const login = await request('/auth/login', 'POST', { email: ownerData.email, password: ownerData.password });
     assert.equal(login.status, 200);
     const token = login.body.token;
     assert.ok(token);
@@ -111,22 +114,15 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal((await fetch(`${base}/static/default-avatar.png`)).status, 200);
     const guestData = { name: 'Guest', email: 'guest@example.com', password: 'secret456', type: 'regular' };
     const guest = await request('/users', 'POST', guestData);
-    const guestToken = (await request('/auth/login', 'POST', guestData)).body.token;
+    const guestToken = (await request('/auth/login', 'POST', { email: guestData.email, password: guestData.password })).body.token;
     const data = {
       title: 'Apartment in Paris', description: 'Spacious apartment in the city center',
-      date: '2026-01-01', city: 'Paris', previewImage: 'preview.jpg',
-      images: Array(6).fill('photo.jpg'), isPremium: true, type: 'apartment',
+      date: '2026-01-01', city: 'Paris', previewImage: 'https://example.com/preview.jpg',
+      images: Array(6).fill('https://example.com/photo.jpg'), isPremium: true, type: 'apartment',
       rooms: 2, guests: 3, price: 150, amenities: ['Breakfast'], author: guest.body.id,
       latitude: 48.85661, longitude: 2.351499,
     };
     assert.equal((await request('/offers', 'POST', data)).status, 401);
-    for (const invalid of [{ ...data, title: 'short' }, { ...data, images: [] },
-      { ...data, city: 'London' }, { ...data, rooms: 1.5 }, { ...data, price: '150' },
-      { ...data, amenities: ['Unknown'] }, { ...data, date: 'invalid' }, null]) {
-      assert.equal((await request('/offers', 'POST', invalid, token)).status, 400);
-    }
-    assert.equal((await request('/offers/premium?city=London')).status, 400);
-    assert.equal((await request('/offers?count=1&count=2')).status, 400);
     const offer = await request('/offers', 'POST', data, token);
     assert.equal(offer.status, 201);
     const id = offer.body.id;
@@ -136,6 +132,7 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     const list = await request('/offers');
     assert.equal(list.status, 200);
     assert.equal(list.body.length, 1);
+    assert.equal((await request('/offers?count=1')).body.length, 1);
     assert.equal(list.body[0].description, undefined);
     assert.equal((await request('/offers/premium?city=Paris')).body.length, 1);
     assert.equal((await request('/offers/favorites')).status, 401);
@@ -143,10 +140,9 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal((await request('/offers/invalid-id')).status, 400);
     assert.equal((await request('/offers/invalid-id/comments')).status, 400);
     assert.equal((await request('/offers/000000000000000000000000/comments')).status, 404);
+    assert.equal((await request('/offers?count=1&count=2')).status, 400);
     assert.equal((await request('/offers/000000000000000000000000')).status, 404);
     assert.equal((await request(`/offers/${id}`, 'PATCH', { price: 200 }, guestToken)).status, 403);
-    assert.equal((await request(`/offers/${id}`, 'PATCH', { price: 1 }, token)).status, 400);
-    assert.equal((await request(`/offers/${id}`, 'PATCH', {}, token)).status, 400);
     assert.equal((await request(`/offers/${id}`, 'PATCH', { price: 200 }, token)).body.price, 200);
     assert.equal((await request(`/offers/${id}/favorite`, 'POST', undefined, guestToken)).body.isFavorite, true);
     assert.equal((await request('/offers/favorites', 'GET', undefined, guestToken)).body.length, 1);
@@ -165,6 +161,20 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal((await request(`/offers/${id}/comments`)).body.length, 1);
     assert.equal((await request(`/offers/${id}/favorite`, 'DELETE' , undefined, guestToken)).body.isFavorite, false);
     assert.equal((await request(`/offers/${id}`, 'DELETE', undefined, guestToken)).status, 403);
+    for (const invalid of [ { title: 'short' }, { rooms: 0 }, { guests: 11 }, { price: '200' },
+      { city: 'London' }, { images: [] }, { amenities: [] }, { latitude: 91 },
+      { isPremium: 'true' }, { date: 'invalid' }, { previewImage: 'invalid' } ]) {
+      assert.equal((await request('/offers', 'POST', { ...data, ...invalid }, token)).status, 400);
+    }
+    for (const invalid of [{ price: null }, { author: owner.body.id }, {}, { rating: 5 }]) {
+      assert.equal((await request(`/offers/${id}`, 'PATCH', invalid, token)).status, 400);
+    }
+    for (const invalid of [{ text: 'bad' }, { rating: 6 }, { rating: 1.5 }, { date: '2020-01-01' }]) {
+      assert.equal((await request(`/offers/${id}/comments`, 'POST', { text: 'Great apartment', rating: 5, ...invalid }, guestToken)).status, 400);
+    }
+    assert.equal((await request('/offers/invalid/comments', 'POST', { text: 'Great apartment', rating: 5 }, guestToken)).status, 400);
+    assert.equal((await request('/offers/premium?city=London')).status, 400);
+    assert.equal((await request('/offers/premium')).status, 400);
     const removed = await request(`/offers/${id}`, 'DELETE', undefined, token);
     assert.equal(removed.status, 204);
     assert.equal(removed.body, null);
@@ -173,6 +183,6 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
   } finally {
     await mongoose.connection.dropDatabase();
     await application.close();
-    await rm(uploads, { recursive: true, force: true });
+    await rm(uploadDirectory, { recursive: true, force: true });
   }
 });

@@ -3,7 +3,11 @@ import { RestSchema } from './rest-schema.type.js';
 
 export const restSchema: Schema<RestSchema> = {
   UPLOAD_DIRECTORY: {
-    format: String,
+    format: (value: string) => {
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error('Укажите директорию для пользовательских файлов');
+      }
+    },
     default: 'uploads',
     env: 'UPLOAD_DIRECTORY',
   },
