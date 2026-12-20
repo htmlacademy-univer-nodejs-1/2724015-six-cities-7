@@ -22,7 +22,7 @@ tags:
     description: Комментарии к предложениям
 security: []
 paths:
-  /users/register:
+  /users:
     post:
       tags: [Users]
       operationId: registerUser
@@ -49,7 +49,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /users/login:
+  /auth/login:
     post:
       tags: [Users]
       operationId: loginUser
@@ -91,14 +91,22 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /users/avatar:
+  /users/{userId}/avatar:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
     post:
       tags: [Users]
       operationId: uploadAvatar
-      summary: Загрузить аватар текущего пользователя
-      description: Пользователь определяется по токену. Новый аватар заменяет предыдущий
-      security:
-        - bearerAuth: []
+      summary: Загрузить аватар пользователя
+      description: >-
+        Пользователь определяется по userId. Поле avatar содержит один JPEG или PNG
+        размером не более 5 МиБ. Ответ содержит путь /uploads/<уникальное имя>.
+        На текущем этапе запрос доступен анонимным клиентам.
+      security: []
       requestBody:
         required: true
         content:
@@ -124,8 +132,10 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Файл превышает лимит 5 МиБ
         '415':
           description: Формат изображения не поддерживается
           content:
@@ -145,7 +155,7 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
-        - name: limit
+        - name: count
           in: query
           description: Максимальное количество предложений в ответе
           schema:
@@ -345,7 +355,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /favorites:
+  /offers/favorites:
     get:
       tags: [Favorites]
       operationId: getFavorites
@@ -364,7 +374,7 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /favorites/{offerId}:
+  /offers/{offerId}/favorite:
     parameters:
       - $ref: '#/components/parameters/OfferId'
     post:
@@ -895,9 +905,7 @@ components:
         - text
         - rating
         - author
-        - offerId
-        - createdAt
-        - updatedAt
+        - date
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -911,13 +919,7 @@ components:
           example: 5
         author:
           $ref: '#/components/schemas/User'
-        offerId:
-          $ref: '#/components/schemas/Id'
-        createdAt:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedAt:
+        date:
           type: string
           format: date-time
           readOnly: true

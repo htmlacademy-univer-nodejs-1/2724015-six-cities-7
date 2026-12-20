@@ -11,6 +11,7 @@ import { UserRdo } from '../user/rdo/user.rdo.js';
 import { UserService } from '../user/user.service.js';
 import { getUserId, requireAnonymous, requireAuth } from './auth.middleware.js';
 import { AuthService } from './auth.service.js';
+import { ValidateDataMiddleware } from '../../libs/rest/validate-data.middleware.js';
 import { LoginUserDto } from './login-user.dto.js';
 
 @injectable()
@@ -20,7 +21,7 @@ export class AuthController extends Controller {
     @inject(Component.AuthService) private readonly auth: AuthService,
   ) {
     super();
-    this.addRoute({ path: '/login', method: HttpMethod.Post, handler: this.login, middleware: [requireAnonymous] });
+    this.addRoute({ path: '/login', method: HttpMethod.Post, handler: this.login, middleware: [requireAnonymous, new ValidateDataMiddleware(LoginUserDto)] });
     this.addRoute({ path: '/login', method: HttpMethod.Get, handler: this.check, middleware: [requireAuth] });
   }
 
