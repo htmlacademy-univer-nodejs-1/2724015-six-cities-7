@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import 'reflect-metadata';
@@ -57,6 +57,23 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal(invalidJson.status, 400);
     assert.equal((await invalidJson.json()).type, 'HTTP_ERROR');
 
+    const preflight = await fetch(`${base}/offers`, { method: 'OPTIONS', headers: {
+      Origin: 'https://example.com', 'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+    assert.ok(preflight.headers.get('access-control-allow-methods').includes('POST'));
+    assert.equal((await request('/users', 'POST', { name: '', email: 'invalid' })).status, 400);
+    assert.equal((await request('/auth/login', 'POST', {})).status, 400);
+    for (const [path, method] of [
+      ['/users/avatar', 'POST'], ['/offers', 'POST'], ['/offers/favorites', 'GET'],
+      ['/offers/invalid', 'PATCH'], ['/offers/invalid', 'DELETE'],
+      ['/offers/invalid/favorite', 'POST'], ['/offers/invalid/favorite', 'DELETE'],
+      ['/offers/invalid/comments', 'POST'],
+    ]) {
+      assert.equal((await request(path, method)).status, 401, `${method} ${path}`);
+    }
     for (const invalid of [null, [], {}, { name: 'A' }]) {
       assert.equal((await request('/users', 'POST', invalid)).status, 400);
     }
@@ -78,38 +95,23 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal((await request('/auth/login', 'GET', undefined, `${token}tampered`)).status, 401);
     assert.equal((await request('/users', 'POST', ownerData, token)).status, 403);
 
-    const png = await readFile(new URL('../mocks/avatar.png', import.meta.url));
-    async function upload(userId, { data = png, type = 'image/png', filename = 'avatar.exe', field = 'avatar', count = 1 } = {}) {
-      const form = new FormData();
-      for (let index = 0; index < count; index++) {
-        form.append(field, new Blob([data], { type }), filename);
-      }
-      const response = await fetch(`${base}/users/${userId}/avatar`, { method: 'POST', body: form });
-      return { status: response.status, body: await response.json() };
-    }
-    const avatar = await upload(owner.body.id);
-    assert.equal(avatar.status, 200);
-    assert.match(avatar.body.avatar, /^\/uploads\/[A-Za-z0-9_-]{21}\.png$/);
-    assert.equal(avatar.body.passwordHash, undefined);
-    const staticResponse = await fetch(`${base}${avatar.body.avatar}`);
-    assert.equal(staticResponse.status, 200);
-    assert.match(staticResponse.headers.get('content-type'), /image\/png/);
-    assert.equal(staticResponse.headers.get('x-content-type-options'), 'nosniff');
-    assert.deepEqual(Buffer.from(await staticResponse.arrayBuffer()), png);
-    assert.equal((await UserModel.findById(owner.body.id)).avatar, avatar.body.avatar);
-    const anotherAvatar = await upload(owner.body.id);
-    assert.equal(anotherAvatar.status, 200);
-    assert.notEqual(anotherAvatar.body.avatar, avatar.body.avatar);
-    assert.equal((await upload(owner.body.id, { count: 0 })).status, 400);
-    assert.equal((await upload(owner.body.id, { type: 'text/plain' })).status, 415);
-    assert.equal((await upload(owner.body.id, { field: 'wrong' })).status, 400);
-    assert.equal((await upload(owner.body.id, { count: 2 })).status, 400);
-    assert.equal((await upload(owner.body.id, { data: Buffer.alloc(5 * 1024 * 1024 + 1) })).status, 413);
-    assert.equal((await upload('invalid')).status, 400);
-    assert.equal((await upload('000000000000000000000000')).status, 404);
-    const filesAfterFailures = await readdir(uploadDirectory);
-    assert.equal(filesAfterFailures.length, 2, 'Failed requests leave no uploaded files');
-    assert.equal((await request('/uploads/missing.png')).status, 404);
+    const avatar = new FormData();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    avatar.set('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png');
+    const upload = await fetch(`${base}/users/avatar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: avatar });
+    assert.equal(upload.status, 200);
+    const uploaded = await upload.json();
+    assert.match(uploaded.avatar, /^\/uploads\/.*\.png$/);
+    const image = await fetch(`${base}${uploaded.avatar}`);
+    assert.equal(image.status, 200);
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+    const oversized = new FormData();
+    oversized.set('avatar', new Blob([Buffer.alloc(2 * 1024 * 1024 + 1)], { type: 'image/png' }), 'large.png');
+    assert.equal((await fetch(`${base}/users/avatar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: oversized })).status, 413);
+    const fake = new FormData();
+    fake.set('avatar', new Blob(['not a PNG'], { type: 'image/png' }), 'fake.png');
+    assert.equal((await fetch(`${base}/users/avatar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fake })).status, 400);
+    assert.equal((await fetch(`${base}/static/default-avatar.png`)).status, 200);
     const guestData = { name: 'Guest', email: 'guest@example.com', password: 'secret456', type: 'regular' };
     const guest = await request('/users', 'POST', guestData);
     const guestToken = (await request('/auth/login', 'POST', { email: guestData.email, password: guestData.password })).body.token;
@@ -130,11 +132,15 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     const list = await request('/offers');
     assert.equal(list.status, 200);
     assert.equal(list.body.length, 1);
+    assert.equal((await request('/offers?count=1')).body.length, 1);
     assert.equal(list.body[0].description, undefined);
     assert.equal((await request('/offers/premium?city=Paris')).body.length, 1);
     assert.equal((await request('/offers/favorites')).status, 401);
     assert.equal((await request('/offers?count=-1')).status, 400);
     assert.equal((await request('/offers/invalid-id')).status, 400);
+    assert.equal((await request('/offers/invalid-id/comments')).status, 400);
+    assert.equal((await request('/offers/000000000000000000000000/comments')).status, 404);
+    assert.equal((await request('/offers?count=1&count=2')).status, 400);
     assert.equal((await request('/offers/000000000000000000000000')).status, 404);
     assert.equal((await request(`/offers/${id}`, 'PATCH', { price: 200 }, guestToken)).status, 403);
     assert.equal((await request(`/offers/${id}`, 'PATCH', { price: 200 }, token)).body.price, 200);

@@ -1,3 +1,4 @@
+import cors from 'cors';
 import { resolve as resolvePath } from 'node:path';
 import { CommentController } from '../shared/modules/comment/comment.controller.js';
 import express, { Express } from 'express';
@@ -35,6 +36,8 @@ export class Application {
 
   private registerMiddleware(): void {
     this.app.disable('x-powered-by');
+    this.app.use(cors());
+    this.app.use('/static', express.static('public'));
     this.app.use('/uploads', express.static(resolvePath(this.config.get('UPLOAD_DIRECTORY')), {
       dotfiles: 'deny', index: false, setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff'),
     }));

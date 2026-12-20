@@ -14,6 +14,7 @@ import { DocumentExistsMiddleware } from '../../libs/rest/document-exists.middle
 import { OfferQueryDto, PremiumQueryDto } from './offer-query.dto.js';
 import { CreateOfferDto } from './create-offer.dto.js';
 import { UpdateOfferDto } from './update-offer.dto.js';
+import { validateOffer } from './offer.validation.js';
 import { City } from './offer.entity.js';
 import { OfferService } from './offer.service.js';
 import { OfferRdo, OfferSummaryRdo } from './rdo/offer.rdo.js';
@@ -60,6 +61,7 @@ export class OfferController extends Controller {
   }
 
   private async create(request: Request<Record<string, string>, unknown, CreateOfferDto>, response: Response): Promise<void> {
+    validateOffer(request.body);
     const dto = plainToInstance(CreateOfferDto, request.body);
     dto.author = getUserId(response);
     this.created(response, toResponse(OfferRdo, await this.offers.create(dto)));

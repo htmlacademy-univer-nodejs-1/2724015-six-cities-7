@@ -8,7 +8,7 @@ export const restSchema: Schema<RestSchema> = {
         throw new Error('Укажите директорию для пользовательских файлов');
       }
     },
-    default: null,
+    default: 'uploads',
     env: 'UPLOAD_DIRECTORY',
   },
   PORT: {
