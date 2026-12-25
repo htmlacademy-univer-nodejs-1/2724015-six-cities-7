@@ -35,6 +35,9 @@ export class Application {
 
   private registerMiddleware(): void {
     this.app.disable('x-powered-by');
+    this.app.get('/assets/default-avatar.png', (_request, response) => {
+      response.sendFile(resolvePath('assets/default-avatar.png'));
+    });
     this.app.use('/uploads', express.static(resolvePath(this.config.get('UPLOAD_DIRECTORY')), {
       dotfiles: 'deny', index: false, setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff'),
     }));

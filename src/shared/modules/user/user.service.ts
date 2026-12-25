@@ -38,7 +38,7 @@ export class UserService implements DocumentExists {
 
   public async verifyCredentials(email: string, password: string) {
     const user = await UserModel.findOne({ email }).select('+passwordHash').exec();
-    if (!user) {
+    if (!user || !/^[a-f\d]{32}:[a-f\d]{128}$/i.test(user.passwordHash ?? '')) {
       return null;
     }
     const [salt, hash] = user.passwordHash.split(':');

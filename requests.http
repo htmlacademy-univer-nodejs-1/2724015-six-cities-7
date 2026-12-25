@@ -14,8 +14,20 @@ Content-Type: application/json
 ### Замените значением id созданного пользователя
 @userId = 000000000000000000000000
 
+### Войти и скопировать token из ответа
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "alice@example.com",
+  "password": "secret123"
+}
+
+@token = replace-with-returned-token
+
 ### Загрузить PNG-аватар (JPEG передаётся с Content-Type: image/jpeg)
 POST {{baseUrl}}/users/{{userId}}/avatar
+Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=AvatarBoundary
 
 --AvatarBoundary

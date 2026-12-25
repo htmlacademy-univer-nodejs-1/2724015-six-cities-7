@@ -3,13 +3,8 @@ info:
   title: API проекта «Шесть городов»
   version: 1.0.0
   description: >-
-    API для поиска предложений аренды, регистрации пользователей,
-    работы с избранным и комментариями. На этапе module7-task1 операции
-    доступны анонимным клиентам: author передаётся в теле создания,
-    userId — в query для избранного. Проверка состояния пользователя
-    использует JWT в заголовке Authorization: Bearer <token>.
-    Пароли и их хеши не возвращаются в ответах API.
-    Спецификация описывает планируемый контракт HTTP API.
+    REST API проекта «Шесть городов». Автор и пользователь избранного определяются по Authorization: Bearer
+    <token>. Пароли и хеши не возвращаются.
 servers:
   - url: http://localhost:3000
     description: Локальный сервер разработки
@@ -26,10 +21,11 @@ security: []
 paths:
   /users:
     post:
-      tags: [Users]
+      tags:
+        - Users
       operationId: registerUser
       summary: Зарегистрировать пользователя
-      description: Создаёт пользователя с уникальным email. Пароль сохраняется в виде хеша
+      description: Регистрация доступна только анонимным клиентам. Email уникален, пароль сохраняется в виде хеша.
       requestBody:
         required: true
         content:
@@ -45,6 +41,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           description: Пользователь с таким email уже существует
           content:
@@ -53,7 +51,8 @@ paths:
                 $ref: '#/components/schemas/Error'
   /auth/login:
     post:
-      tags: [Users]
+      tags:
+        - Users
       operationId: loginUser
       summary: Войти в приложение
       description: Проверяет email и пароль, возвращает пользователя и JWT
@@ -79,7 +78,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
     get:
-      tags: [Users]
+      tags:
+        - Users
       operationId: checkAuthentication
       summary: Проверить авторизацию
       security:
@@ -101,14 +101,15 @@ paths:
         schema:
           $ref: '#/components/schemas/Id'
     post:
-      tags: [Users]
+      tags:
+        - Users
       operationId: uploadAvatar
       summary: Загрузить аватар пользователя
       description: >-
-        Пользователь определяется по userId. Поле avatar содержит один JPEG или PNG
-        размером не более 5 МиБ. Ответ содержит путь /uploads/<уникальное имя>.
-        На текущем этапе запрос доступен анонимным клиентам.
-      security: []
+        Доступно только владельцу профиля. Один JPEG или PNG размером не более 5 МиБ. Ответ содержит путь
+        /uploads/<имя>.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -116,7 +117,8 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [avatar]
+              required:
+                - avatar
               properties:
                 avatar:
                   type: string
@@ -134,6 +136,10 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
@@ -146,18 +152,18 @@ paths:
                 $ref: '#/components/schemas/Error'
   /offers:
     get:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: getOffers
       summary: Получить список предложений
       description: >-
-        Предложения отсортированы по дате публикации от новых к старым.
-        По умолчанию возвращается не более 60 предложений.
-        Параметр userId необязателен и позволяет получить признак избранного пользователя.
+        Предложения отсортированы от новых к старым. По умолчанию не более 60 записей. Избранное определяется
+        токеном; для анонимного клиента isFavorite равен false.
       security:
         - {}
         - bearerAuth: []
       parameters:
-        - name: limit
+        - name: count
           in: query
           description: Максимальное количество предложений в ответе
           schema:
@@ -176,13 +182,13 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
     post:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: createOffer
       summary: Создать предложение
-      description: >-
-        Автор передаётся в поле author. Рейтинг и количество комментариев равны нулю.
-        Идентификатор и служебные даты устанавливаются сервером.
-      security: []
+      description: Автор определяется токеном. До первого комментария рейтинг равен 1, количество комментариев — 0.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -198,15 +204,17 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers/premium:
     get:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: getPremiumOffers
       summary: Получить премиальные предложения города
       description: >-
-        Возвращает не более трёх премиальных предложений указанного города,
-        отсортированных по дате публикации от новых к старым.
-        Токен необязателен и используется для определения избранного.
+        Возвращает не более трёх премиальных предложений указанного города, отсортированных по дате публикации
+        от новых к старым. Токен необязателен и используется для определения избранного.
       security:
         - {}
         - bearerAuth: []
@@ -228,7 +236,8 @@ paths:
     parameters:
       - $ref: '#/components/parameters/OfferId'
     get:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: getOffer
       summary: Получить подробную информацию о предложении
       description: Токен необязателен и используется для определения избранного
@@ -247,14 +256,15 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: updateOffer
       summary: Изменить предложение
       description: >-
-        Доступно только автору. Изменяются только переданные поля.
-        Автор, рейтинг, количество комментариев и служебные даты
-        не принимаются в теле запроса.
-      security: []
+        Доступно только автору. Изменяются только переданные поля. Автор, рейтинг, количество комментариев и
+        служебные даты не принимаются в теле запроса.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -270,23 +280,29 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
-      tags: [Offers]
+      tags:
+        - Offers
       operationId: deleteOffer
       summary: Удалить предложение
       description: >-
-        Доступно только автору. Вместе с предложением удаляются его комментарии
-        и ссылки на него в избранном пользователей.
-      security: []
+        Доступно только автору. Вместе с предложением удаляются его комментарии и ссылки на него в избранном
+        пользователей.
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Предложение удалено. Тело ответа отсутствует
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -295,7 +311,8 @@ paths:
     parameters:
       - $ref: '#/components/parameters/OfferId'
     get:
-      tags: [Comments]
+      tags:
+        - Comments
       operationId: getComments
       summary: Получить комментарии предложения
       description: Возвращает не более 50 последних комментариев от новых к старым
@@ -314,14 +331,15 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     post:
-      tags: [Comments]
+      tags:
+        - Comments
       operationId: createComment
       summary: Добавить комментарий к предложению
       description: >-
-        Автор передаётся в поле author, предложение определяется по offerId.
-        Дата устанавливается сервером. После добавления пересчитываются рейтинг
-        предложения по всем его комментариям и количество комментариев.
-      security: []
+        Автор определяется токеном, предложение — offerId. Дата назначается сервером. Рейтинг и количество
+        комментариев пересчитываются по всем комментариям.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -337,21 +355,19 @@ paths:
                 $ref: '#/components/schemas/Comment'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
   /offers/favorites:
-    parameters:
-      - name: userId
-        in: query
-        required: true
-        schema:
-          $ref: '#/components/schemas/Id'
     get:
-      tags: [Favorites]
+      tags:
+        - Favorites
       operationId: getFavorites
       summary: Получить избранные предложения
       description: Возвращает избранные предложения текущего пользователя от новых к старым
-      security: []
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Список избранного. Если избранного нет, возвращается пустой массив
@@ -361,22 +377,21 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/OfferSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers/{offerId}/favorite:
     parameters:
       - $ref: '#/components/parameters/OfferId'
-      - name: userId
-        in: query
-        required: true
-        schema:
-          $ref: '#/components/schemas/Id'
     post:
-      tags: [Favorites]
+      tags:
+        - Favorites
       operationId: addFavorite
       summary: Добавить предложение в избранное
       description: >-
-        Добавляет предложение в избранное текущего пользователя.
-        Повторное добавление не создаёт дубликат. В ответе isFavorite равен true.
-      security: []
+        Добавляет предложение в избранное текущего пользователя. Повторное добавление не создаёт дубликат. В
+        ответе isFavorite равен true.
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Предложение добавлено в избранное
@@ -386,16 +401,20 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
-      tags: [Favorites]
+      tags:
+        - Favorites
       operationId: removeFavorite
       summary: Удалить предложение из избранного
       description: >-
-        Удаляет предложение из избранного текущего пользователя.
-        Повторное удаление возвращает тот же результат. В ответе isFavorite равен false.
-      security: []
+        Удаляет предложение из избранного текущего пользователя. Повторное удаление возвращает тот же
+        результат. В ответе isFavorite равен false.
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Предложение удалено из избранного
@@ -405,6 +424,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 components:
@@ -457,7 +478,7 @@ components:
     Id:
       type: string
       description: Идентификатор документа MongoDB
-      pattern: '^[a-fA-F0-9]{24}$'
+      pattern: ^[a-fA-F0-9]{24}$
       example: 507f1f77bcf86cd799439011
     City:
       type: string
@@ -502,8 +523,6 @@ components:
         - email
         - avatar
         - type
-        - createdAt
-        - updatedAt
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -516,18 +535,10 @@ components:
           example: user1@example.com
         avatar:
           type: string
-          description: URL аватара. Пустая строка, если аватар не загружен
-          example: http://localhost:3000/uploads/avatar.jpg
+          description: Путь или URL аватара. По умолчанию /assets/default-avatar.png.
+          example: /assets/default-avatar.png
         type:
           $ref: '#/components/schemas/UserType'
-        createdAt:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedAt:
-          type: string
-          format: date-time
-          readOnly: true
     RegisterUser:
       type: object
       additionalProperties: false
@@ -555,6 +566,10 @@ components:
           example: example123
         type:
           $ref: '#/components/schemas/UserType'
+        avatar:
+          type: string
+          pattern: \.(jpg|png)$
+          description: Необязательный путь или URL изображения JPEG или PNG.
     LoginUser:
       type: object
       additionalProperties: false
@@ -574,21 +589,19 @@ components:
           maxLength: 12
           example: example123
     Authentication:
-      type: object
-      required:
-        - token
-        - user
-      properties:
-        token:
-          type: string
-          description: JWT для последующих запросов
-        user:
-          $ref: '#/components/schemas/User'
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required:
+            - token
+          properties:
+            token:
+              type: string
+              description: JWT для последующих запросов
     CreateOffer:
       type: object
       additionalProperties: false
       required:
-        - author
         - title
         - description
         - date
@@ -604,8 +617,6 @@ components:
         - latitude
         - longitude
       properties:
-        author:
-          $ref: '#/components/schemas/Id'
         title:
           type: string
           minLength: 10
@@ -803,9 +814,9 @@ components:
           example: false
         rating:
           type: number
-          minimum: 0
+          minimum: 1
           maximum: 5
-          description: Средняя оценка комментариев с точностью до одного знака. Без комментариев — 0
+          description: Средняя оценка комментариев с точностью до одного знака. До первого комментария — 1.
           example: 4.8
         type:
           $ref: '#/components/schemas/HousingType'
@@ -829,8 +840,6 @@ components:
             - author
             - latitude
             - longitude
-            - createdAt
-            - updatedAt
           properties:
             description:
               type: string
@@ -862,24 +871,13 @@ components:
               type: number
               format: double
               example: 2.351499
-            createdAt:
-              type: string
-              format: date-time
-              readOnly: true
-            updatedAt:
-              type: string
-              format: date-time
-              readOnly: true
     CreateComment:
       type: object
       additionalProperties: false
       required:
-        - author
         - text
         - rating
       properties:
-        author:
-          $ref: '#/components/schemas/Id'
         text:
           type: string
           minLength: 5

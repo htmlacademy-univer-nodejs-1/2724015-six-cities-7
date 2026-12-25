@@ -13,6 +13,7 @@ import { HttpError } from '../../libs/rest/http-error.js';
 import { Config } from '../../libs/config/config.interface.js';
 import { DocumentExistsMiddleware } from '../../libs/rest/document-exists.middleware.js';
 import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
+import { getUserId, requireAuth, requireAnonymous } from '../auth/auth.middleware.js';
 import { UploadFileMiddleware } from '../../libs/rest/upload-file.middleware.js';
 
 @injectable()
@@ -23,10 +24,17 @@ export class UserController extends Controller {
   ) {
     super();
     this.addRoute({ path: '/:userId/avatar', method: HttpMethod.Post, handler: this.uploadAvatar,
-      middleware: [new ValidateObjectIdMiddleware('userId'),
+      middleware: [{ execute: requireAuth }, new ValidateObjectIdMiddleware('userId'),
+        { execute: (request, response, next) => {
+          if (request.params.userId !== getUserId(response)) {
+            next(new HttpError(403, 'Access denied'));
+            return;
+          }
+          next();
+        } },
         new UploadFileMiddleware(config.get('UPLOAD_DIRECTORY'), 'avatar'),
         new DocumentExistsMiddleware(users, 'userId', 'params', 'User')] });
-    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [new ValidateDataMiddleware(CreateUserDto)] });
+    this.addRoute({ path: '/', method: HttpMethod.Post, handler: this.create, middleware: [{ execute: requireAnonymous }, new ValidateDataMiddleware(CreateUserDto)] });
   }
 
   private async uploadAvatar(request: Request, response: Response): Promise<void> {

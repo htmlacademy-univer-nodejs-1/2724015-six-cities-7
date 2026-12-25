@@ -20,7 +20,7 @@ test('MongoDB services implement rental scenarios', { skip: !process.env.TEST_DB
     const owner = await users.create({ name: 'Owner', email: 'owner@example.com', password: 'secret123', type: 'pro' });
     const guest = await users.create({ name: 'Guest', email: 'guest@example.com', password: 'secret456', type: 'regular' });
     assert.equal(owner.passwordHash, undefined);
-    assert.equal(owner.avatar, 'default-avatar.png');
+    assert.equal(owner.avatar, '/assets/default-avatar.png');
     const stored = await UserModel.findById(owner.id).select('+passwordHash');
     assert.notEqual(stored.passwordHash, 'secret123');
     assert.equal((await users.verifyCredentials('owner@example.com', 'secret123')).id, owner.id);
@@ -37,7 +37,7 @@ test('MongoDB services implement rental scenarios', { skip: !process.env.TEST_DB
     };
     const offer = await offers.create(data);
     const id = offer._id.toString();
-    assert.equal(offer.rating, 0);
+    assert.equal(offer.rating, 1);
     assert.equal(offer.commentCount, 0);
     assert.equal(offer.author.passwordHash, undefined);
     await assert.rejects(offers.update(id, { price: 200 }, guest.id));
@@ -45,7 +45,7 @@ test('MongoDB services implement rental scenarios', { skip: !process.env.TEST_DB
     const updated = await offers.update(id, { price: 200, author: guest.id, rating: 5 }, owner.id);
     assert.equal(updated.price, 200);
     assert.equal(updated.author._id.toString(), owner.id);
-    assert.equal(updated.rating, 0);
+    assert.equal(updated.rating, 1);
 
     const first = await comments.create({ text: 'Excellent apartment', rating: 5, author: guest.id, offer: id, date: new Date(0) });
     assert.ok(first.date.getTime() > 0);

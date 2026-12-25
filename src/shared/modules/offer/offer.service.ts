@@ -35,7 +35,7 @@ export class OfferService implements DocumentExists {
       } },
       { $set: {
         commentCount: { $ifNull: [{ $arrayElemAt: ['$statistics.count', 0] }, 0] },
-        rating: { $round: [{ $ifNull: [{ $arrayElemAt: ['$statistics.rating', 0] }, 0] }, 1] },
+        rating: { $round: [{ $ifNull: [{ $arrayElemAt: ['$statistics.rating', 0] }, 1] }, 1] },
         isFavorite: { $gt: [{ $size: '$favorites' }, 0] },
       } },
       { $unset: ['statistics', 'favorites'] },
@@ -51,7 +51,7 @@ export class OfferService implements DocumentExists {
       .map((field) => [field, dto[field]]));
   }
 
-  public async create(dto: CreateOfferDto) {
+  public async create(dto: CreateOfferDto & { author: string }) {
     if (!await UserModel.exists({ _id: dto.author })) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'User not found');
     }
@@ -114,9 +114,9 @@ export class OfferService implements DocumentExists {
     return this.findById(id, userId);
   }
 
-  public async update(id: string, dto: UpdateOfferDto, authorId?: string) {
+  public async update(id: string, dto: UpdateOfferDto, authorId: string) {
     const offer = await OfferModel.findOneAndUpdate(
-      { _id: id, ...(authorId ? { author: authorId } : {}) }, { $set: this.offerFields(dto) }, { new: true },
+      { _id: id, author: authorId }, { $set: this.offerFields(dto) }, { new: true },
     ).exec();
     if (!offer) {
       if (await OfferModel.exists({ _id: id })) {
@@ -127,8 +127,8 @@ export class OfferService implements DocumentExists {
     return this.findById(id, authorId);
   }
 
-  public async delete(id: string, authorId?: string): Promise<void> {
-    const offer = await OfferModel.findOneAndDelete({ _id: id, ...(authorId ? { author: authorId } : {}) }).exec();
+  public async delete(id: string, authorId: string): Promise<void> {
+    const offer = await OfferModel.findOneAndDelete({ _id: id, author: authorId }).exec();
     if (!offer) {
       if (await OfferModel.exists({ _id: id })) {
         throw new HttpError(StatusCodes.FORBIDDEN, 'Access denied');
