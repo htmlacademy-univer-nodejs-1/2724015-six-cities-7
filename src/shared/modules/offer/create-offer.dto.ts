@@ -1,4 +1,4 @@
-import { ArrayNotEmpty, ArrayMinSize, ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDate, IsEnum, IsInt, IsMongoId, IsNotEmpty, IsNumber, IsString, IsUrl, Length, Max, Min } from 'class-validator';
+import { ArrayNotEmpty, ArrayMinSize, ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDate, IsEnum, IsInt, IsNotEmpty, IsNumber, IsString, IsUrl, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Amenity, City, HousingType } from './offer.entity.js';
 
@@ -58,8 +58,6 @@ export class CreateOfferDto {
   @IsEnum(Amenity, { each: true })
   public amenities!: Amenity[];
 
-  @IsMongoId()
-  public author!: string;
 
   @IsNumber()
   @Min(-90)

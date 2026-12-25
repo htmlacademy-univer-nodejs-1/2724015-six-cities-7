@@ -3,9 +3,8 @@ info:
   title: API проекта «Шесть городов»
   version: 1.0.0
   description: >-
-    API для поиска предложений аренды, регистрации пользователей, работы с избранным и комментариями. Для
-    защищённых операций передавайте JWT в заголовке Authorization в формате Bearer <token>. Пароли и их хеши
-    не возвращаются в ответах API. Спецификация описывает реализованный контракт HTTP API.
+    REST API проекта «Шесть городов». Автор и пользователь избранного определяются по Authorization: Bearer
+    <token>. Пароли и хеши не возвращаются.
 servers:
   - url: http://localhost:3000
     description: Локальный сервер разработки
@@ -20,53 +19,80 @@ tags:
     description: Комментарии к предложениям
 security: []
 paths:
-  /users/avatar:
+  /users:
     post:
       tags:
         - Users
-      operationId: uploadAvatar
-      summary: Загрузить аватар текущего пользователя
-      description: >-
-        Пользователь определяется по токену. Новый аватар заменяет предыдущий. Максимальный размер 2 МиБ,
-        проверяются MIME-тип и сигнатура
-      security:
-        - bearerAuth: []
+      operationId: registerUser
+      summary: Зарегистрировать пользователя
+      description: Регистрация доступна только анонимным клиентам. Email уникален, пароль сохраняется в виде хеша.
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required:
-                - avatar
-              properties:
-                avatar:
-                  type: string
-                  format: binary
-                  description: Изображение в формате JPEG или PNG
-            encoding:
-              avatar:
-                contentType: image/jpeg, image/png
+              $ref: '#/components/schemas/RegisterUser'
       responses:
-        '200':
-          description: Аватар загружен, возвращены обновлённые данные пользователя
+        '201':
+          description: Пользователь зарегистрирован
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Файл превышает 2 МиБ
-        '415':
-          description: Формат изображения не поддерживается
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Пользователь с таким email уже существует
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /auth/login:
+    post:
+      tags:
+        - Users
+      operationId: loginUser
+      summary: Войти в приложение
+      description: Проверяет email и пароль, возвращает пользователя и JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginUser'
+      responses:
+        '200':
+          description: Пользователь авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Authentication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Неверный email или пароль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+        - Users
+      operationId: checkAuthentication
+      summary: Проверить авторизацию
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Токен действителен, возвращены данные текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /offers:
     get:
       tags:
@@ -74,8 +100,8 @@ paths:
       operationId: getOffers
       summary: Получить список предложений
       description: >-
-        Предложения отсортированы по дате публикации от новых к старым. По умолчанию возвращается не более 60
-        предложений. Токен необязателен, но позволяет получить признак избранного текущего пользователя.
+        Предложения отсортированы от новых к старым. По умолчанию не более 60 записей. Избранное определяется
+        токеном; для анонимного клиента isFavorite равен false.
       security:
         - {}
         - bearerAuth: []
@@ -98,16 +124,12 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
     post:
       tags:
         - Offers
       operationId: createOffer
       summary: Создать предложение
-      description: >-
-        Автор определяется по токену. Рейтинг и количество комментариев равны нулю. Идентификатор и служебные
-        даты устанавливаются сервером.
+      description: Автор определяется токеном. До первого комментария рейтинг равен 1, количество комментариев — 0.
       security:
         - bearerAuth: []
       requestBody:
@@ -153,8 +175,6 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /offers/{offerId}:
     parameters:
       - $ref: '#/components/parameters/OfferId'
@@ -176,8 +196,6 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
@@ -261,8 +279,8 @@ paths:
       operationId: createComment
       summary: Добавить комментарий к предложению
       description: >-
-        Автор определяется по токену, предложение — по offerId. Дата устанавливается сервером. После
-        добавления пересчитываются рейтинг предложения по всем его комментариям и количество комментариев.
+        Автор определяется токеном, предложение — offerId. Дата назначается сервером. Рейтинг и количество
+        комментариев пересчитываются по всем комментариям.
       security:
         - bearerAuth: []
       requestBody:
@@ -284,84 +302,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /users:
-    post:
-      tags:
-        - Users
-      operationId: registerUser
-      summary: Зарегистрировать пользователя
-      description: >-
-        Создаёт пользователя с уникальным email. Пароль сохраняется в виде хеша. Доступно только анонимным
-        клиентам
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterUser'
-      responses:
-        '201':
-          description: Пользователь зарегистрирован
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/User'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          description: Пользователь с таким email уже существует
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /auth/login:
-    post:
-      tags:
-        - Users
-      operationId: loginUser
-      summary: Войти в приложение
-      description: Проверяет email и пароль, возвращает пользователя и JWT. Доступно только анонимным клиентам
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginUser'
-      responses:
-        '200':
-          description: Пользователь авторизован
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Authentication'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          description: Неверный email или пароль
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    get:
-      tags:
-        - Users
-      operationId: checkAuthentication
-      summary: Проверить авторизацию
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Токен действителен, возвращены данные текущего пользователя
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/User'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /offers/favorites:
     get:
       tags:
@@ -431,6 +371,53 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /users/avatar:
+    post:
+      tags:
+        - Users
+      operationId: uploadAvatar
+      summary: Загрузить аватар текущего пользователя
+      description: >-
+        Пользователь определяется по токену. Новый аватар заменяет предыдущий. Максимальный размер 2 МиБ,
+        проверяются MIME-тип и сигнатура
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - avatar
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: Изображение в формате JPEG или PNG
+            encoding:
+              avatar:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: Аватар загружен, возвращены обновлённые данные пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Файл превышает 2 МиБ
+        '415':
+          description: Формат изображения не поддерживается
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -538,12 +525,13 @@ components:
           example: user1@example.com
         avatar:
           type: string
-          description: Путь к аватару, по умолчанию /static/default-avatar.png
-          example: http://localhost:3000/uploads/avatar.jpg
+          description: Путь или URL аватара. По умолчанию /static/default-avatar.png.
+          example: /static/default-avatar.png
         type:
           $ref: '#/components/schemas/UserType'
     RegisterUser:
       type: object
+      additionalProperties: false
       required:
         - name
         - email
@@ -568,8 +556,13 @@ components:
           example: example123
         type:
           $ref: '#/components/schemas/UserType'
+        avatar:
+          type: string
+          pattern: \.(jpg|png)$
+          description: Необязательный путь или URL изображения JPEG или PNG.
     LoginUser:
       type: object
+      additionalProperties: false
       required:
         - email
         - password
@@ -594,9 +587,10 @@ components:
           properties:
             token:
               type: string
-              description: JWT сроком действия 24 часа
+              description: JWT для последующих запросов
     CreateOffer:
       type: object
+      additionalProperties: false
       required:
         - title
         - description
@@ -632,6 +626,7 @@ components:
           $ref: '#/components/schemas/City'
         previewImage:
           type: string
+          format: uri
           example: https://example.com/images/preview-paris.jpg
         images:
           type: array
@@ -639,6 +634,7 @@ components:
           maxItems: 6
           items:
             type: string
+            format: uri
           example:
             - https://example.com/images/paris-1.jpg
             - https://example.com/images/paris-2.jpg
@@ -690,6 +686,7 @@ components:
           example: 2.351499
     UpdateOffer:
       type: object
+      additionalProperties: false
       minProperties: 1
       properties:
         title:
@@ -711,6 +708,7 @@ components:
           $ref: '#/components/schemas/City'
         previewImage:
           type: string
+          format: uri
           example: https://example.com/images/preview-paris.jpg
         images:
           type: array
@@ -718,6 +716,7 @@ components:
           maxItems: 6
           items:
             type: string
+            format: uri
           example:
             - https://example.com/images/paris-1.jpg
             - https://example.com/images/paris-2.jpg
@@ -794,6 +793,7 @@ components:
           $ref: '#/components/schemas/City'
         previewImage:
           type: string
+          format: uri
           example: https://example.com/images/preview-paris.jpg
         isPremium:
           type: boolean
@@ -804,9 +804,9 @@ components:
           example: false
         rating:
           type: number
-          minimum: 0
+          minimum: 1
           maximum: 5
-          description: Средняя оценка комментариев с точностью до одного знака. Без комментариев — 0
+          description: Средняя оценка комментариев с точностью до одного знака. До первого комментария — 1.
           example: 4.8
         type:
           $ref: '#/components/schemas/HousingType'
@@ -840,6 +840,7 @@ components:
               maxItems: 6
               items:
                 type: string
+                format: uri
             rooms:
               type: integer
               example: 2
@@ -862,6 +863,7 @@ components:
               example: 2.351499
     CreateComment:
       type: object
+      additionalProperties: false
       required:
         - text
         - rating
@@ -900,6 +902,7 @@ components:
         date:
           type: string
           format: date-time
+          readOnly: true
     Error:
       type: object
       required:

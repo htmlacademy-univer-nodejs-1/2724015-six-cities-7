@@ -10,7 +10,7 @@ import { CommentService } from './comment.service.js';
 import { CreateCommentDto } from './create-comment.dto.js';
 import { CommentRdo } from './comment.rdo.js';
 import { DocumentExistsMiddleware } from '../../libs/rest/document-exists.middleware.js';
-import { requireAuth, setAuthor } from '../auth/auth.middleware.js';
+import { getUserId, requireAuth } from '../auth/auth.middleware.js';
 import { OfferService } from '../offer/offer.service.js';
 
 @injectable()
@@ -24,7 +24,7 @@ export class CommentController extends Controller {
     const id = new ValidateObjectIdMiddleware('offerId');
     this.addRoute({ path: '/:offerId/comments', method: HttpMethod.Get, handler: this.index, middleware: [id, offerExists] });
     this.addRoute({ path: '/:offerId/comments', method: HttpMethod.Post, handler: this.create,
-      middleware: [requireAuth, id, setAuthor, new ValidateDataMiddleware(CreateCommentDto), offerExists] });
+      middleware: [{ execute: requireAuth }, id, new ValidateDataMiddleware(CreateCommentDto), offerExists] });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
@@ -33,7 +33,7 @@ export class CommentController extends Controller {
 
   private async create(request: Request, response: Response): Promise<void> {
     this.created(response, toResponse(CommentRdo, await this.comments.create({
-      ...request.body, offer: request.params.offerId,
+      ...request.body, author: getUserId(response), offer: request.params.offerId,
     })));
   }
 }

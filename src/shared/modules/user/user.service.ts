@@ -45,7 +45,7 @@ export class UserService implements DocumentExists {
       return null;
     }
     const user = await UserModel.findOne({ email }).select('+passwordHash').exec();
-    if (!user || typeof user.passwordHash !== 'string') {
+    if (!user || !/^[a-f\d]{32}:[a-f\d]{128}$/i.test(user.passwordHash ?? '')) {
       return null;
     }
     const [salt, hash] = user.passwordHash.split(':');
