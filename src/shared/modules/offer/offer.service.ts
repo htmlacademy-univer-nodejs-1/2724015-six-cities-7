@@ -36,7 +36,7 @@ export class OfferService implements DocumentExists {
       } },
       { $set: {
         commentCount: { $ifNull: [{ $arrayElemAt: ['$statistics.count', 0] }, 0] },
-        rating: { $round: [{ $ifNull: [{ $arrayElemAt: ['$statistics.rating', 0] }, 0] }, 1] },
+        rating: { $round: [{ $ifNull: [{ $arrayElemAt: ['$statistics.rating', 0] }, 1] }, 1] },
         isFavorite: { $gt: [{ $size: '$favorites' }, 0] },
       } },
       { $unset: ['statistics', 'favorites'] },
@@ -52,7 +52,7 @@ export class OfferService implements DocumentExists {
       .map((field) => [field, dto[field]]));
   }
 
-  public async create(dto: CreateOfferDto) {
+  public async create(dto: CreateOfferDto & { author: string }) {
     validateOffer(dto);
     if (!await UserModel.exists({ _id: dto.author })) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'User not found');

@@ -1,6 +1,10 @@
-import { Amenity, City, HousingType } from '../../shared/modules/offer/offer.entity.js';
-import { UserType } from '../../shared/modules/user/user.entity.js';
 import { createReadStream } from 'node:fs';
+import dotenv from 'dotenv';
+import { plainToInstance } from 'class-transformer';
+import { validateOrReject } from 'class-validator';
+import { CreateOfferDto } from '../../shared/modules/offer/create-offer.dto.js';
+import { CreateUserDto } from '../../shared/modules/user/create-user.dto.js';
+import { UserType } from '../../shared/modules/user/user.entity.js';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { inject, injectable } from 'inversify';
@@ -26,10 +30,11 @@ export class ImportCommand implements Command {
   public async call(args: string[]): Promise<void> {
     const filePath = args[0];
 
-    const uri = args[1];
+    dotenv.config();
+    const uri = process.env.DB_URI;
 
-    if (!filePath || !uri || args.length !== 2) {
-      console.error('Укажите путь к файлу: --import <path> <mongodb-uri>');
+    if (!filePath || !uri || args.length !== 1) {
+      console.error('Укажите путь к файлу: --import <path>; задайте DB_URI в окружении');
       process.exitCode = 1;
       return;
     }
@@ -77,34 +82,37 @@ export class ImportCommand implements Command {
         let user = await this.userService.findByEmail(email);
 
         if (!user) {
-          user = await this.userService.create({
-            name: offer.author.slice(0, 15),
+          const userDto = plainToInstance(CreateUserDto, {
+            name: offer.author.split('@')[0].slice(0, 15),
             email,
             password: randomBytes(6).toString('hex'),
             type: UserType.Regular,
           });
+          await validateOrReject(userDto);
+          user = await this.userService.create(userDto);
         }
 
-        if (!user) {
-          throw new Error('Не удалось создать автора предложения');
-        }
-        await this.offerService.create({
+        const offerDto = plainToInstance(CreateOfferDto, {
           title: offer.title,
           description: offer.description,
           date: new Date(offer.date),
-          city: offer.city as City,
+          city: offer.city,
           previewImage: offer.previewImage,
           images: offer.images.split(','),
           isPremium: offer.isPremium === 'true',
-          type: offer.type as HousingType,
+          type: offer.type,
           rooms: Number(offer.rooms),
           guests: Number(offer.guests),
           price: Number(offer.price),
-          amenities: offer.amenities.split(',') as Amenity[],
-          author: user.id,
+          amenities: offer.amenities.split(','),
           latitude: Number(offer.latitude),
           longitude: Number(offer.longitude),
         });
+        await validateOrReject(offerDto);
+        if (!user) {
+          throw new Error('Не удалось создать автора');
+        }
+        await this.offerService.create({ ...offerDto, author: user.id });
         count++;
       }
       if (headers.length === 0) {

@@ -111,7 +111,8 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     const fake = new FormData();
     fake.set('avatar', new Blob(['not a PNG'], { type: 'image/png' }), 'fake.png');
     assert.equal((await fetch(`${base}/users/avatar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fake })).status, 400);
-    assert.equal((await fetch(`${base}/static/default-avatar.png`)).status, 200);
+    assert.equal(owner.body.avatar, '/static/default-avatar.png');
+    assert.equal((await fetch(`${base}${owner.body.avatar}`)).status, 200);
     const guestData = { name: 'Guest', email: 'guest@example.com', password: 'secret456', type: 'regular' };
     const guest = await request('/users', 'POST', guestData);
     const guestToken = (await request('/auth/login', 'POST', { email: guestData.email, password: guestData.password })).body.token;
@@ -119,10 +120,11 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
       title: 'Apartment in Paris', description: 'Spacious apartment in the city center',
       date: '2026-01-01', city: 'Paris', previewImage: 'https://example.com/preview.jpg',
       images: Array(6).fill('https://example.com/photo.jpg'), isPremium: true, type: 'apartment',
-      rooms: 2, guests: 3, price: 150, amenities: ['Breakfast'], author: guest.body.id,
+      rooms: 2, guests: 3, price: 150, amenities: ['Breakfast'],
       latitude: 48.85661, longitude: 2.351499,
     };
     assert.equal((await request('/offers', 'POST', data)).status, 401);
+    assert.equal((await request('/offers', 'POST', { ...data, author: guest.body.id }, token)).status, 400);
     const offer = await request('/offers', 'POST', data, token);
     assert.equal(offer.status, 201);
     const id = offer.body.id;
@@ -153,8 +155,9 @@ test('Express handles resource routes and synchronous/asynchronous failures', { 
     assert.equal((await request('/offers/premium?city=Paris', 'GET', undefined, guestToken)).body[0].isFavorite, true);
     assert.equal((await request(`/offers/${id}/comments`, 'POST', { text: 'Great apartment', rating: 5 })).status, 401);
     const comment = await request(`/offers/${id}/comments`, 'POST', {
-      text: 'Great apartment', rating: 5, author: owner.body.id,
+      text: 'Great apartment', rating: 5,
     }, guestToken);
+    assert.equal((await request(`/offers/${id}/comments`, 'POST', { text: 'Great apartment', rating: 5, author: owner.body.id }, guestToken)).status, 400);
     assert.equal(comment.status, 201);
     assert.equal(comment.body.author.id, guest.body.id);
     assert.equal(comment.body.author.passwordHash, undefined);

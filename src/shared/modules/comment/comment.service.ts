@@ -9,7 +9,7 @@ import { CreateCommentDto } from './create-comment.dto.js';
 
 @injectable()
 export class CommentService {
-  public async create(dto: CreateCommentDto & { offer: string }) {
+  public async create(dto: CreateCommentDto & { offer: string; author: string }) {
     validate(dto, { text: text(5, 1024), rating: number(1, 5, true) });
     if (!await OfferModel.exists({ _id: dto.offer })) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
