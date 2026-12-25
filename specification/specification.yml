@@ -93,63 +93,6 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /users/{userId}/avatar:
-    parameters:
-      - name: userId
-        in: path
-        required: true
-        schema:
-          $ref: '#/components/schemas/Id'
-    post:
-      tags:
-        - Users
-      operationId: uploadAvatar
-      summary: Загрузить аватар пользователя
-      description: >-
-        Доступно только владельцу профиля. Один JPEG или PNG размером не более 5 МиБ. Ответ содержит путь
-        /uploads/<имя>.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - avatar
-              properties:
-                avatar:
-                  type: string
-                  format: binary
-                  description: Изображение в формате JPEG или PNG
-            encoding:
-              avatar:
-                contentType: image/jpeg, image/png
-      responses:
-        '200':
-          description: Аватар загружен, возвращены обновлённые данные пользователя
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/User'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '413':
-          description: Файл превышает лимит 5 МиБ
-        '415':
-          description: Формат изображения не поддерживается
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /offers:
     get:
       tags:
@@ -428,6 +371,53 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /users/avatar:
+    post:
+      tags:
+        - Users
+      operationId: uploadAvatar
+      summary: Загрузить аватар текущего пользователя
+      description: >-
+        Пользователь определяется по токену. Новый аватар заменяет предыдущий. Максимальный размер 2 МиБ,
+        проверяются MIME-тип и сигнатура
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - avatar
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: Изображение в формате JPEG или PNG
+            encoding:
+              avatar:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: Аватар загружен, возвращены обновлённые данные пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Файл превышает 2 МиБ
+        '415':
+          description: Формат изображения не поддерживается
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -535,8 +525,8 @@ components:
           example: user1@example.com
         avatar:
           type: string
-          description: Путь или URL аватара. По умолчанию /assets/default-avatar.png.
-          example: /assets/default-avatar.png
+          description: Путь или URL аватара. По умолчанию /static/default-avatar.png.
+          example: /static/default-avatar.png
         type:
           $ref: '#/components/schemas/UserType'
     RegisterUser:

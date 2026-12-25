@@ -24,6 +24,9 @@ export class ExceptionFilter implements ExceptionFilterInterface {
     } else if (error instanceof HttpError) {
       status = error.statusCode;
       message = error.message;
+    } else if (error instanceof Error && error.name === 'MulterError') {
+      status = 'code' in error && error.code === 'LIMIT_FILE_SIZE' ? StatusCodes.REQUEST_TOO_LONG : StatusCodes.BAD_REQUEST;
+      message = error.message;
     } else if (error instanceof SyntaxError && 'status' in error && error.status === StatusCodes.BAD_REQUEST) {
       status = StatusCodes.BAD_REQUEST;
       message = 'Invalid JSON';

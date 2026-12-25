@@ -7,5 +7,5 @@ export interface Route {
   path: string;
   method: HttpMethod;
   handler: RequestHandler;
-  middleware?: Middleware[];
+  middleware?: (Middleware | RequestHandler)[];
 }

@@ -26,7 +26,7 @@ Content-Type: application/json
 @token = replace-with-returned-token
 
 ### Загрузить PNG-аватар (JPEG передаётся с Content-Type: image/jpeg)
-POST {{baseUrl}}/users/{{userId}}/avatar
+POST {{baseUrl}}/users/avatar
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=AvatarBoundary
 

@@ -9,7 +9,7 @@ import { HttpMethod } from '../../libs/rest/route.interface.js';
 import { toResponse } from '../../libs/rest/response.js';
 import { UserRdo } from '../user/rdo/user.rdo.js';
 import { UserService } from '../user/user.service.js';
-import { getUserId } from './auth.middleware.js';
+import { getUserId, requireAnonymous, requireAuth } from './auth.middleware.js';
 import { AuthService } from './auth.service.js';
 import { ValidateDataMiddleware } from '../../libs/rest/validate-data.middleware.js';
 import { LoginUserDto } from './login-user.dto.js';
@@ -21,12 +21,16 @@ export class AuthController extends Controller {
     @inject(Component.AuthService) private readonly auth: AuthService,
   ) {
     super();
-    this.addRoute({ path: '/login', method: HttpMethod.Post, handler: this.login, middleware: [new ValidateDataMiddleware(LoginUserDto)] });
-    this.addRoute({ path: '/login', method: HttpMethod.Get, handler: this.check });
+    this.addRoute({ path: '/login', method: HttpMethod.Post, handler: this.login, middleware: [requireAnonymous, new ValidateDataMiddleware(LoginUserDto)] });
+    this.addRoute({ path: '/login', method: HttpMethod.Get, handler: this.check, middleware: [requireAuth] });
   }
 
   private async login(request: Request<Record<string, string>, unknown, LoginUserDto>, response: Response): Promise<void> {
-    const dto = plainToInstance(LoginUserDto, request.body);
+    const dto = plainToInstance(LoginUserDto, request.body ?? {});
+    if (typeof dto.email !== 'string' || typeof dto.password !== 'string'
+      || !dto.email.trim() || !dto.password) {
+      throw new HttpError(StatusCodes.BAD_REQUEST, 'Email and password are required');
+    }
     const user = await this.users.verifyCredentials(dto.email, dto.password);
     if (!user) {
       throw new HttpError(StatusCodes.UNAUTHORIZED, 'Invalid email or password');

@@ -1,3 +1,4 @@
+import { validateOffer } from './offer.validation.js';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../libs/rest/http-error.js';
 import { injectable } from 'inversify';
@@ -52,6 +53,7 @@ export class OfferService implements DocumentExists {
   }
 
   public async create(dto: CreateOfferDto & { author: string }) {
+    validateOffer(dto);
     if (!await UserModel.exists({ _id: dto.author })) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'User not found');
     }
@@ -73,7 +75,7 @@ export class OfferService implements DocumentExists {
   }
 
   public async find(count = 60, userId?: string) {
-    if (!Number.isInteger(count) || count < 1) {
+    if (!Number.isSafeInteger(count) || count < 1 || count > 2147483647) {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Count must be a positive integer');
     }
     return OfferModel.aggregate([
@@ -83,6 +85,9 @@ export class OfferService implements DocumentExists {
   }
 
   public async findPremium(city: City, userId?: string) {
+    if (!Object.values(City).includes(city)) {
+      throw new HttpError(StatusCodes.BAD_REQUEST, 'Invalid city');
+    }
     return OfferModel.aggregate([
       { $match: { city, isPremium: true } },
       { $sort: { date: -1, _id: -1 } }, { $limit: 3 },
@@ -115,6 +120,7 @@ export class OfferService implements DocumentExists {
   }
 
   public async update(id: string, dto: UpdateOfferDto, authorId: string) {
+    validateOffer(dto, true);
     const offer = await OfferModel.findOneAndUpdate(
       { _id: id, author: authorId }, { $set: this.offerFields(dto) }, { new: true },
     ).exec();

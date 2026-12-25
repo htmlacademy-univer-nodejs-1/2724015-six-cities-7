@@ -1,3 +1,5 @@
+import { StatusCodes } from 'http-status-codes';
+import { HttpError } from '../../libs/rest/http-error.js';
 import { Request, Response } from 'express';
 import { plainToInstance } from 'class-transformer';
 import { inject, injectable } from 'inversify';
@@ -56,6 +58,9 @@ export class OfferController extends Controller {
 
   private async show(request: Request, response: Response): Promise<void> {
     const offer = await this.offers.findById(request.params.id, response.locals.userId);
+    if (!offer) {
+      throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
+    }
     this.ok(response, toResponse(OfferRdo, offer));
   }
 
